@@ -1,0 +1,32 @@
+Loading OOS Data...
+=== CHRONOLOGICAL DATA SPLIT SUMMARY ===
+Total Available Sessions: 70 days (skipping missing Days 65-79)
+
+[IN-SAMPLE / TRAIN SET] (49 days, 70.0%):
+  Day Range: Day 1 to Day 49
+  Day List:  [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49]
+
+[OUT-OF-SAMPLE / VALIDATION SET] (21 days, 30.0%):
+  Day Range: Day 50 to Day 85
+  Day List:  [50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 80, 81, 82, 83, 84, 85]
+
+[VERIFICATION PASS] Zero temporal leakage: All training days strictly precede validation days.
+Running 5000 Monte Carlo Simulations (Block Bootstrapping)...
+  0%|          | 0/5000 [00:00<?, ?it/s]  0%|          | 1/5000 [00:00<46:48,  1.78it/s]  7%|▋         | 328/5000 [00:00<00:07, 664.04it/s] 13%|█▎        | 631/5000 [00:00<00:03, 1194.46it/s] 19%|█▉        | 973/5000 [00:00<00:02, 1733.55it/s] 26%|██▌       | 1288/5000 [00:00<00:01, 2097.64it/s] 32%|███▏      | 1608/5000 [00:01<00:01, 2392.80it/s] 39%|███▊      | 1930/5000 [00:01<00:01, 2620.41it/s] 45%|████▌     | 2268/5000 [00:01<00:00, 2835.43it/s] 52%|█████▏    | 2612/5000 [00:01<00:00, 3009.48it/s] 59%|█████▉    | 2945/5000 [00:01<00:00, 3100.95it/s] 65%|██████▌   | 3273/5000 [00:01<00:00, 3073.65it/s] 72%|███████▏  | 3598/5000 [00:01<00:00, 3122.40it/s] 79%|███████▉  | 3942/5000 [00:01<00:00, 3213.06it/s] 86%|████████▌ | 4288/5000 [00:01<00:00, 3284.02it/s] 92%|█████████▏| 4622/5000 [00:01<00:00, 3239.26it/s] 99%|█████████▉| 4950/5000 [00:02<00:00, 3218.99it/s]100%|██████████| 5000/5000 [00:02<00:00, 2384.35it/s]
+
+==================================================
+MONTE CARLO SIMULATION RESULTS (N=5000)
+==================================================
+Actual Strategy PnL : $234.27
+Mean Synthetic PnL  : $-33.78
+Median Synthetic PnL: $-44.73
+P-Value             : 0.1886
+>>> RESULT: Not statistically significant. Edge may be random.
+
+--- Synthetic Distribution Averages ---
+Avg Win Rate      : 45.86%
+Avg Profit Factor : 1.16
+Avg Sharpe Ratio  : -0.74
+Avg Sortino Ratio : 4345664197350.33
+Avg Max Drawdown  : $-293.93
+Plot saved to monte_carlo.png

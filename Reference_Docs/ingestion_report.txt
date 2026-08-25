@@ -1,0 +1,10 @@
+Found 70 files to process (Days 1-85).
+
+--- HYGIENE REPORT SUMMARY ---
+Total Rows Analyzed: 1,596,012
+Total Duplicate Timestamps: 0
+Total Missing Timestamps (Gaps > 1s): 0
+Total NaN Prices: 0
+Total Zero/Negative Prices: 0
+Total Flat-lined Stretches (>5m): 0
+Total Suspicious Ticks (>5% jump): 0

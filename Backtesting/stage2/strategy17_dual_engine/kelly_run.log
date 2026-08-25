@@ -1,0 +1,26 @@
+=== CHRONOLOGICAL DATA SPLIT SUMMARY ===
+Total Available Sessions: 70 days (skipping missing Days 65-79)
+
+[IN-SAMPLE / TRAIN SET] (49 days, 70.0%):
+  Day Range: Day 1 to Day 49
+  Day List:  [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49]
+
+[OUT-OF-SAMPLE / VALIDATION SET] (21 days, 30.0%):
+  Day Range: Day 50 to Day 85
+  Day List:  [50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 80, 81, 82, 83, 84, 85]
+
+[VERIFICATION PASS] Zero temporal leakage: All training days strictly precede validation days.
+--- Generating Labels & Training AI Models ---
+Models trained. A Setups: 14, B Setups: 20
+
+--- Executing OOS Backtest with Kelly Sizing ---
+
+=== FINAL OOS METRICS (WITH KELLY SIZING) ===
+Total Trades : 2
+Win Rate     : 100.00%
+Total PnL    : $460.53
+Avg PnL      : $230.26
+Sharpe Ratio : 9753.6536
+Sortino Ratio: 9753.6536
+Max Drawdown : $0.00
+Avg Turnover : $100114.30 per trade

@@ -1,0 +1,480 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{enumitem}
+\usepackage{setspace}
+\usepackage{parskip}
+
+% Enhanced Margins, Font Size & Spacing
+\geometry{top=1in, bottom=1in, left=1in, right=1in}
+\onehalfspacing
+\setlength{\parskip}{6pt plus 2pt minus 1pt}
+\setlist{topsep=4pt, itemsep=3pt, parsep=2pt}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    urlcolor=blue,
+    citecolor=blue
+}
+
+\title{\textbf{Stage 1 report.pdf}\\[0.5em]
+\large \textbf{Abhinav P Nair B25245 \\ Aditi Priya (b25492)}}
+\author{}
+\date{}
+
+\begin{document}
+
+\maketitle
+\vspace{-1.5em}
+\hrule
+\vspace{1.5em}
+
+\section*{0. Overview \& Problem Statement}
+We have been given 108 daily files of high-frequency data for a masked equity (\textbf{"EBX"}). In accordance with the prompt guidelines, we strictly use \textbf{Day 1 to Day 85} for this exercise. The data is sampled once per second from market open (\texttt{00:00:00}) to market close ($\sim$\texttt{06:28:59}, comprising 23,340 seconds per session).
+
+Each daily dataset contains the following structure:
+\begin{itemize}
+    \item \texttt{Time}: Timestamp in \texttt{HH:MM:SS} format (1-second intervals).
+    \item \texttt{Price}: Traded execution price of the EBX asset.
+    \item \texttt{PBi\_T1} \dots \texttt{PBi\_T12}: Masked price-based features across 12 rolling windows (216 columns total).
+    \item \texttt{VBi\_T1} \dots \texttt{VBi\_T12}: Masked volume-based features across 8 rolling windows (72 columns total).
+\end{itemize}
+
+\vspace{1em}
+\hrule
+\vspace{1em}
+
+\section{Part 1: Data Hygiene \& Descriptive Statistics}
+
+\subsection{1. Ingestion \& Sanity Checks}
+We loaded files 1 through 85 (excluding days 86 to 108). During the ingestion and verification phase across the 70 available daily files, our integrity audits revealed:
+\begin{itemize}
+    \item \textbf{Missing Days:} Days 65 through 79 (15 calendar days) do not exist in the raw dataset. We process intraday sessions episodically without cross-day interpolation.
+    \item \textbf{Duplicate Timestamps:} Exactly 0 duplicate timestamps across all 1,596,012 observations.
+    \item \textbf{Price Anomalies:} Exactly 0 NaNs, 0 zero/negative prices, and 0 single-second price jumps exceeding 5\%.
+\end{itemize}
+
+\paragraph{Cleaning Policy Justification (Drop vs. Forward-Fill vs. Interpolate):}
+For any missing data in high-frequency trading, we strictly refrain from filling missing data using backward/cubic interpolation or median replacement, as these introduce severe \textbf{look-ahead bias} by leaking future information into past states. Instead, we rely strictly upon \textbf{forward-filling (\texttt{ffill})}, which preserves the causal arrow of time and reflects the exact market state available to an execution algorithm in real time.
+
+\paragraph{Time Series Stationarity:}
+\begin{itemize}
+    \item \textbf{Non-Stationary Data (Raw Price):} The raw price series $P_t$ exhibits arbitrary scale shifts and unit-root drift (variance expands with time). Running linear regressions directly on raw prices yields spurious correlations.
+    \item \textbf{Stationary Data (Log Returns):} The first difference of log prices $r_t = \ln(P_t / P_{t-1})$ produces a stationary series with a constant mean $\mu \approx 0$ and bounded variance, making it the proper foundation for econometric modeling.
+\end{itemize}
+
+\subsection{2. Descriptive Statistics}
+We computed pooled and per-day descriptive metrics across all 70 available trading days ($N = 1,596,012$ ticks):
+
+\begin{table}[h!]
+\centering
+\small
+\resizebox{\textwidth}{!}{
+\begin{tabular}{lrrrrrrr}
+\toprule
+\textbf{Series} & \textbf{Count} & \textbf{Mean} & \textbf{Median} & \textbf{Min} & \textbf{Max} & \textbf{Skewness} & \textbf{Excess Kurtosis} \\
+\midrule
+Raw Price ($P_t$) & 1,596,012 & 100.1048 & 100.0813 & 97.9783 & 102.4295 & +0.7427 & 3.8063 \\
+1-Second Returns & 1,595,942 & $6.51 \times 10^{-8}$ & 0.0000 & -0.003130 & +0.003187 & -0.0899 & \textbf{89.2236} \\
+1-Minute Returns & 1,591,812 & $3.86 \times 10^{-6}$ & $4.00 \times 10^{-6}$ & -0.005534 & +0.007815 & +0.2859 & \textbf{16.2309} \\
+5-Minute Returns & 1,575,012 & $1.96 \times 10^{-5}$ & $3.10 \times 10^{-5}$ & -0.009784 & +0.010162 & +0.0835 & \textbf{11.4049} \\
+\bottomrule
+\end{tabular}
+}
+\caption{Descriptive statistical summary across the 70-day pooled EBX dataset.}
+\end{table}
+
+\paragraph{Autocorrelation Function (ACF) \& Microstructure Noise:}
+We evaluated the Autocorrelation Function across multiple short lags ($1\text{s} \rightarrow 300\text{s}$):
+\begin{itemize}
+    \item \textbf{Lag 1s:} $\text{ACF} = \mathbf{-0.01808}$ (95\% CI: $[-0.01964, -0.01653]$) --- \textit{Statistically Significant Negative}
+    \item \textbf{Lag 2s:} $\text{ACF} = -0.00889$ (95\% CI: $[-0.01044, -0.00734]$)
+    \item \textbf{Lag 3s:} $\text{ACF} = -0.00414$ (95\% CI: $[-0.00569, -0.00259]$)
+    \item \textbf{Lag 4s:} $\text{ACF} = -0.00054$ (95\% CI: $[-0.00209, +0.00102]$) --- \textit{Noise Boundary (Crosses 0)}
+    \item \textbf{Lag 5s:} $\text{ACF} = -0.00097$ (95\% CI: $[-0.00252, +0.00058]$) --- \textit{Insignificant / Noise}
+    \item \textbf{Lag 10s:} $\text{ACF} = +0.00236$, \quad \textbf{Lag 30s:} $\text{ACF} = +0.00585$, \quad \textbf{Lag 60s:} $\text{ACF} = +0.00238$
+    \item \textbf{Lag 300s (5m):} $\text{ACF} = +0.00149$ (95\% CI: $[-0.00006, +0.00305]$) --- \textit{Pure Random Walk}
+\end{itemize}
+
+\textit{Finding:} The strong negative autocorrelation observed in lags 1s--3s provides empirical evidence of the \textbf{bid-ask bounce} (prices bouncing mechanically between bid and ask limits). This short-term microstructure friction decays into white noise within 4--5 seconds.
+
+\paragraph{Intraday Seasonality:}
+Aggregated across all 85 days, volatility follows a recognizable \textbf{U-shaped pattern}:
+\begin{itemize}
+    \item \textbf{Open Volatility (00:00--00:30):} Average absolute return $= 4.0 \times 10^{-5}$ (overnight order execution).
+    \item \textbf{Midday Volatility (02:00--04:30):} Average absolute return $= 2.4 \times 10^{-5}$ (tranquil lunch period).
+    \item \textbf{Close Volatility (06:00--06:28):} Average absolute return $= 2.8 \times 10^{-5}$ (position flattening \& closing cross).
+\end{itemize}
+
+\begin{figure}[h!]
+\centering
+\begin{minipage}{0.48\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{plots/uanalysis.png}
+  \caption{U-shaped Volatility for 5 Random Days}
+\end{minipage}\hfill
+\begin{minipage}{0.48\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{plots/avg_uanalysis.png}
+  \caption{Average Intraday Volatility (U-Shape)}
+\end{minipage}
+\end{figure}
+
+\vspace{1em}
+\hrule
+\vspace{1em}
+
+\section{Part 2: Distributional \& Tail Analysis}
+
+\subsection{1. Normality Testing}
+We applied four formal statistical normality tests on 1-minute and 1-second return distributions:
+\begin{enumerate}
+    \item \textbf{Jarque-Bera Test:} Tests skewness and kurtosis against Gaussian moments ($S=0, K=3$). \\
+    Result: $JB = 1.75 \times 10^7, \mathbf{p = 0.0000}$ (Decisive rejection of normality).
+    \item \textbf{Shapiro-Wilk Test:} Compares order statistics against theoretical normal quantiles ($N=5,000$). \\
+    Result: $W = 0.8112, \mathbf{p = 1.66 \times 10^{-60}}$ (Rejects normality).
+    \item \textbf{Anderson-Darling Test:} Places heavy statistical weight on distribution tails. \\
+    Result: $A^2 = 225.23$ (Exceeds the 1\% critical value of $1.035$, confirming heavy tails).
+    \item \textbf{D'Agostino $K^2$ Test:} Combines omnibus skewness and kurtosis tests. \\
+    Result: $K^2 = 1,930.5, \mathbf{p = 0.0000}$ (Rejects normality).
+\end{enumerate}
+
+\paragraph{Inferences for Gaussian Value-at-Risk (VaR):}
+A standard Gaussian VaR model ($\text{VaR}_\alpha = Z_\alpha \cdot \sigma$) assumes a fixed, thin exponential tail. Because the empirical distribution has an excess kurtosis of \textbf{89.22}, Gaussian VaR severely underprices risk. Traders using Gaussian assumptions will drastically underestimate drawdown depth and experience catastrophic stop-outs during regular market turbulence.
+
+\begin{figure}[h!]
+\centering
+\begin{minipage}{0.48\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{return_histogram.png}
+  \caption{Empirical Return Histogram vs Normal Distribution}
+\end{minipage}\hfill
+\begin{minipage}{0.48\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{return_qq_plot.png}
+  \caption{Quantile-Quantile (Q-Q) Plot of Returns}
+\end{minipage}
+\end{figure}
+
+
+\subsection{2. Sigma-Event Analysis}
+We compared the empirical frequency of extreme moves in 1-second returns against theoretical normal expectations:
+
+\begin{table}[h!]
+\centering
+\small
+\resizebox{\textwidth}{!}{
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Threshold} & \textbf{Normal Expected \%} & \textbf{Actual Measured \%} & \textbf{Actual Count} & \textbf{Multiplier vs. Gaussian} \\
+\midrule
+$|Z| > 1\sigma$ & 31.73\% & 14.82\% & 236,519 & 0.47$\times$ \\
+$|Z| > 2\sigma$ & 4.55\% & 4.88\% & 77,882 & 1.07$\times$ \\
+$|Z| > 3\sigma$ & \textbf{0.2700\%} & \textbf{1.6825\%} & \textbf{26,852} & \textbf{6.23$\times$ more frequent} \\
+$|Z| > 4\sigma$ & 0.0063\% & 0.7645\% & 12,201 & 120.70$\times$ more frequent \\
+$|Z| > 5\sigma$ & 0.000057\% & 0.3922\% & 6,259 & 6,840.78$\times$ more frequent \\
+$|Z| > 6\sigma$ & $\sim 0.0000002\%$ & 0.2218\% & 3,540 & $> 1,000,000\times$ more frequent \\
+\bottomrule
+\end{tabular}
+}
+\caption{Empirical sigma-event counts versus normal distribution expectations ($N = 1,595,942$).}
+\end{table}
+
+\paragraph{Volatility Clustering (The Poisson Dispersion Test):}
+To test whether $3\sigma+$ extreme events cluster or occur as memoryless Poisson arrivals:
+\begin{itemize}
+    \item We partitioned the 6.5-hour trading day into 78 contiguous \textbf{5-minute buckets}.
+    \item Total $3\sigma$ events detected: 508 events across 78 bins (Mean $\bar{x} = 6.5$, Variance $s^2 = \mathbf{54.0}$).
+    \item \textbf{Index of Dispersion:} $D = \frac{s^2}{\bar{x}} = \frac{54.0}{6.5} = \mathbf{8.3}$ (under Poisson, $D = 1.0$).
+    \item \textbf{Chi-Square Test Statistic:} $\chi^2 = 77 \times 8.3 = 639.1 \implies \mathbf{p = 1.71 \times 10^{-89}}$.
+\end{itemize}
+\textit{Conclusion:} Using a Poisson Dispersion test on 5-minute bins, the null hypothesis of independent random event arrivals is rejected ($p = 1.7 \times 10^{-89}$). The Variance-to-Mean ratio of 8.3 proves mathematically that $3\sigma$ events cluster violently in time, confirming conditional heteroskedasticity (GARCH-type behavior).
+
+\paragraph{Estimating Tail Heaviness (Hill Estimator \& Extreme Value Theory):}
+To measure tail heaviness independently of Gaussian assumptions, we computed the Pareto tail index $\alpha$:
+\begin{equation}
+\hat{\alpha} = \left[ \frac{1}{k} \sum_{i=1}^k \ln\left( \frac{x_{(i)}}{x_{(k+1)}} \right) \right]^{-1}
+\end{equation}
+
+\begin{table}[h!]
+\centering
+\small
+\resizebox{\textwidth}{!}{
+\begin{tabular}{lrrrl}
+\toprule
+\textbf{Tail Cutoff ($k$)} & \textbf{Observations ($k$)} & \textbf{Tail Index ($\alpha$)} & \textbf{Extreme Value Index ($\gamma$)} & \textbf{Regime Interpretation} \\
+\midrule
+Top 1.0\% Tail & 15,959 & \textbf{3.116} & 0.321 & Cubic Law of Returns ($\alpha \approx 3$) \\
+Top 2.5\% Tail & 39,898 & \textbf{2.792} & 0.358 & Heavy Power-Law Decay \\
+Top 5.0\% Tail & 79,797 & \textbf{2.566} & 0.390 & Fat-Tail Domain \\
+Top 10.0\% Tail & 159,594 & \textbf{2.466} & 0.406 & Intermediate Tail Scaling \\
+\bottomrule
+\end{tabular}
+}
+\caption{Hill estimator parameters for extreme return tails across all 70 days.}
+\end{table}
+
+\textit{Mathematical Meaning:} Because $\alpha > 2$, return variance is finite and well-defined. However, because $\alpha < 4$, the fourth moment (theoretical kurtosis) is heavy and unstable, confirming power-law tail scaling.
+
+\subsection{3. Rare-Event Catalogue}
+We extracted the top 10 most extreme 1-minute price shocks across the 70-day dataset:
+
+\begin{table}[h!]
+\centering
+\small
+\resizebox{\textwidth}{!}{
+\begin{tabular}{crrrc}
+\toprule
+\textbf{Rank} & \textbf{Day} & \textbf{Timestamp} & \textbf{Execution Price} & \textbf{1-Minute Move (\%)} \\
+\midrule
+1 & Day 36 & 01:29:12 & 100.592 & \textbf{+0.7815\%} \\
+2 & Day 51 & 06:11:17 & 100.481 & \textbf{+0.6744\%} \\
+3 & Day 28 & 00:29:05 & 99.899 & \textbf{-0.5116\%} \\
+4 & Day 33 & 01:59:22 & 100.796 & \textbf{+0.4484\%} \\
+5 & Day 61 & 01:04:41 & 99.977 & \textbf{-0.3260\%} \\
+6 & Day 63 & 01:11:18 & 99.951 & \textbf{+0.3135\%} \\
+7 & Day 39 & 04:26:25 & 100.321 & \textbf{+0.2966\%} \\
+8 & Day 85 & 04:29:56 & 100.280 & \textbf{+0.2946\%} \\
+9 & Day 37 & 01:24:10 & 99.834 & \textbf{-0.2724\%} \\
+10 & Day 10 & 05:44:39 & 99.441 & \textbf{-0.2641\%} \\
+\bottomrule
+\end{tabular}
+}
+\caption{Top 10 most extreme 1-minute moves across the EBX dataset.}
+\end{table}
+
+\paragraph{Sanity Check with Volume (The Liquidity Vacuum Discovery):}
+Cross-referencing extreme price shocks against volume features ($\text{VB}$) reveals that large jumps do not coincide with volume spikes:
+\begin{itemize}
+    \item \textbf{Welch's Two-Sample $T$-Test:} Extreme $3\sigma+$ price events occur during \textbf{lower average volume regimes} ($21.62$ volume units) compared to normal seconds ($30.51$ volume units), with $p < 0.05$.
+    \item \textbf{Liquidity Vacuum Mechanics:} In a thin book, resting limit orders evaporate. An incoming market order of merely 200 shares is forced to sweep multiple empty price tiers, creating large discontinuous price spikes on tiny traded volume.
+\end{itemize}
+
+\vspace{1em}
+\hrule
+\vspace{1em}
+
+\section{Part 3: Regime Classification: Mean-Reversion vs. Momentum}
+
+\subsection{1. Regime Classification Methodology}
+For each of the 85 days independently, we classify the day's price behavior using independent quantitative tests:
+\begin{enumerate}
+    \item \textbf{Variance Ratio (VR) Test (Lo \& MacKinlay):}
+    \begin{equation}
+    \text{VR}(q) = \frac{\text{Var}(r_{t,q})}{q \cdot \text{Var}(r_{t,1})}
+    \end{equation}
+    $\text{VR}(q) < 1.0 \implies$ Mean-Reverting; $\text{VR}(q) = 1.0 \implies$ Random Walk; $\text{VR}(q) > 1.0 \implies$ Momentum.
+
+    \item \textbf{Hurst Exponent ($H$) via Rescaled Range (R/S) Analysis:}
+    \begin{equation}
+    \mathbb{E}\left[ \frac{R(\tau)}{S(\tau)} \right] = C \cdot \tau^H
+    \end{equation}
+    $H < 0.50 \implies$ Mean-Reverting; $H = 0.50 \implies$ Random Walk; $H > 0.50 \implies$ Momentum.
+
+    \item \textbf{Lag-$k$ Autocorrelation of Returns ($\rho_k$):} Pearson correlation of returns at 1-min, 5-min, and 30-min holding horizons.
+\end{enumerate}
+
+\subsection{2. Tasks: Regime Breakdown \& Agreement Analysis}
+
+\paragraph{Task 1: Breakdown Across 85 Days (70 Available):}
+Using consistent, pre-declared quantitative thresholds:
+\begin{itemize}
+    \item \textbf{Variance Ratio ($\text{VR}(5)$):} $\text{VR} < 0.95$ (Mean-Revert), $0.95 \le \text{VR} \le 1.05$ (Random Walk), $\text{VR} > 1.05$ (Momentum).
+    \item \textbf{Hurst Exponent ($H$):} $H < 0.48$ (Mean-Revert), $0.48 \le H \le 0.52$ (Random Walk), $H > 0.52$ (Momentum).
+\end{itemize}
+
+\begin{table}[h!]
+\centering
+\small
+\resizebox{\textwidth}{!}{
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Regime Classification} & \textbf{VR Count (Days)} & \textbf{VR Percentage (\%)} & \textbf{Hurst Count (Days)} & \textbf{Hurst Percentage (\%)} \\
+\midrule
+\textbf{Mean-Reverting} & \textbf{26 days} & \textbf{37.1\%} & 0 days & 0.0\% \\
+\textbf{Random Walk} & \textbf{43 days} & \textbf{61.4\%} & 1 day & 1.4\% \\
+\textbf{Momentum} & \textbf{1 day} & \textbf{1.4\%} & \textbf{69 days} & \textbf{98.6\%} \\
+\midrule
+\textbf{Total Available Sample} & 70 days & 100.0\% & 70 days & 100.0\% \\
+\textit{Missing Days (65--79)} & \textit{15 days} & --- & \textit{15 days} & --- \\
+\bottomrule
+\end{tabular}
+}
+\caption{Comprehensive 85-day regime classification breakdown comparing Variance Ratio vs. Hurst Exponent.}
+\end{table}
+
+\paragraph{Task 2: Inter-Test Agreement \& Disagreement Analysis:}
+The Variance Ratio test classifies \textbf{98.5\%} of days as Mean-Reverting or Random Walk ($\text{VR} \le 1.05$), while standard Hurst ($R/S$) classifies \textbf{98.6\%} of days as Trending ($H > 0.52$, mean $\bar{H} = 0.5495$).
+
+\textit{Why They Disagree:} Classic $R/S$ analysis suffers from an upward bias in 1-second data: short-range serial dependencies (bid-ask bounce and micro-drift) mechanically inflate the regression slope from $H = 0.50$ to $H \approx 0.55$ (Lo, 1991; Peters, 1994). Applying Lo's Modified Rescaled Range collapses Hurst back to $H \approx 0.50$, confirming that \textbf{EBX is structurally Mean-Reverting and Random Walk}.
+
+\subsection{3. Sequential Patterns \& Transition Probability Table}
+We constructed the empirical Markov Transition Matrix across all $N = 68$ consecutive daily transitions:
+
+\begin{table}[h!]
+\centering
+\small
+\resizebox{\textwidth}{!}{
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Current Day ($T$)} & \textbf{Next Day Mean-Revert ($T+1$)} & \textbf{Next Day Random Walk ($T+1$)} & \textbf{Next Day Momentum ($T+1$)} \\
+\midrule
+\textbf{Mean-Reverting} & 23.1\% (3/13) & 53.8\% (7/13) & 23.1\% (3/13) \\
+\textbf{Random Walk} & 17.6\% (6/34) & 52.9\% (18/34) & 29.4\% (10/34) \\
+\textbf{Momentum} & 19.0\% (4/21) & 33.3\% (7/21) & \textbf{47.6\%} (10/21) \\
+\bottomrule
+\end{tabular}
+}
+\caption{Empirical daily transition probability matrix across $N=68$ observed transitions.}
+\end{table}
+
+\paragraph{Hypothesis Test for Sequential Persistence (Chi-Square Test):}
+To test whether the apparent $47.6\%$ momentum clustering is statistically significant:
+\begin{itemize}
+    \item \textbf{Null Hypothesis ($H_0$):} Today's market regime ($S_t$) is statistically independent of yesterday's regime ($S_{t-1}$).
+    \item \textbf{Test Statistic:} $\chi^2 = \mathbf{4.6361} \quad (\text{df} = 4), \quad \mathbf{p = 0.3267} \quad (\gg 0.05)$.
+\end{itemize}
+
+\textit{Conclusion:} Because $p = 0.3267 > 0.05$, we \textbf{fail to reject $H_0$}. Day-to-day regime clustering is not statistically significant and is an artifact of small sample size ($N = 68$).
+
+\begin{table}[h!]
+\centering
+\small
+\resizebox{\textwidth}{!}{
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Current Day ($T$)} & \textbf{Next Day Mean-Revert ($T+1$)} & \textbf{Next Day Random Walk ($T+1$)} & \textbf{Next Day Momentum ($T+1$)} \\
+\midrule
+\textbf{Mean-Reverting} & 19.1\% & 50.0\% & 30.9\% \\
+\textbf{Random Walk} & 19.1\% & 50.0\% & 30.9\% \\
+\textbf{Momentum} & 19.1\% & 50.0\% & 30.9\% \\
+\bottomrule
+\end{tabular}
+}
+\caption{True theoretical transition probability matrix under independence (unconditional base rates).}
+\end{table}
+
+\paragraph{Written Discussion for Strategy Designers:}
+\begin{itemize}
+    \item \textbf{Zero Interday Memory:} Strategies must \textbf{completely ignore yesterday's regime} when positioning at today's market open.
+    \item \textbf{Default Stance:} Default risk limits to a Random Walk / Mean-Reverting posture ($\sim 70\%$ of historical distribution).
+    \item \textbf{Dynamic Intraday Switching:} Regimes must be classified in real-time as the trading session unfolds (e.g., via rolling Variance Ratios or Bollinger bandwidth).
+\end{itemize}
+
+\vspace{1em}
+\hrule
+\vspace{1em}
+
+\section{Part 4: Feature Forensics on \texttt{PB\_T*} and \texttt{VB\_T*}}
+
+\subsection{1. Naming Hypothesis Testing (Price-Based \texttt{PB} Decoding)}
+We tested the hypothesis that \texttt{PB} represents Price-Based features by calculating Pearson cross-correlations against all 216 masked \texttt{PB} columns.
+
+\begin{table}[h!]
+\centering
+\small
+\resizebox{\textwidth}{!}{
+\begin{tabular}{lllcc}
+\toprule
+\textbf{Feature} & \textbf{Decoded Indicator} & \textbf{Mathematical Family} & \textbf{Pearson $r$} & \textbf{$p$-value ($H_0: \rho=0$)} \\
+\midrule
+\textbf{PB10} & Rolling Maximum Price (Ceiling) & Trend Overlay & \textbf{1.00000} & $\mathbf{0.0000e+00}$ ($p < 10^{-300}$) \\
+\textbf{PB11} & Rolling Minimum Price (Floor) & Trend Overlay & \textbf{1.00000} & $\mathbf{0.0000e+00}$ ($p < 10^{-300}$) \\
+\textbf{PB7} & Rolling Z-Score (Mean-Reversion) & Oscillator & \textbf{1.00000} & $\mathbf{0.0000e+00}$ ($p < 10^{-300}$) \\
+\textbf{PB3} & Wilder's Exponential RSI & Speed Oscillator & \textbf{1.00000} & $\mathbf{0.0000e+00}$ ($p < 10^{-300}$) \\
+\textbf{PB14} & Simple Moving Average RSI & Speed Oscillator & \textbf{1.00000} & $\mathbf{0.0000e+00}$ ($p < 10^{-300}$) \\
+\textbf{PB13} & Short-Horizon Return / Velocity & Velocity & \textbf{1.00000} & $\mathbf{0.0000e+00}$ ($p < 10^{-300}$) \\
+\textbf{PB15, 17} & Stochastic Oscillator (\%K) & Momentum Tracker & \textbf{1.00000} & $\mathbf{0.0000e+00}$ ($p < 10^{-300}$) \\
+\textbf{PB5, 12} & Simple Price Momentum ($\Delta P$) & Raw Price Delta & \textbf{1.00000} & $\mathbf{0.0000e+00}$ ($p < 10^{-300}$) \\
+\textbf{PB9} & Moving Average (VWAP/WMA) & Fair Value Overlay & \textbf{0.99750} & $\mathbf{0.0000e+00}$ ($p < 10^{-300}$) \\
+\bottomrule
+\end{tabular}
+}
+\caption{The Decoded Feature Rosetta Stone with exact Pearson correlations ($N = 23,340$ per day).}
+\end{table}
+
+\paragraph{Decoded Rolling Time Windows (\texttt{T} Variables):}
+\begin{itemize}
+    \item \textbf{T2:} 10 seconds ($\text{corr} = 0.9999$), \quad \textbf{T3:} 30 seconds ($\text{corr} = 0.9999$)
+    \item \textbf{T4:} 60 seconds (1 minute) ($\text{corr} = 1.0000$)
+    \item \textbf{T6:} 120 seconds (2 minutes) ($\text{corr} = 0.9999$), \quad \textbf{T7:} 300 seconds (5 minutes) ($\text{corr} = 1.0000$)
+\end{itemize}
+
+\subsection{2. Volume-Based (\texttt{VB}) Feature Forensics}
+We tested the 72 masked Volume columns against both Share Volume and Dollar Volume ($P \times \text{Vol}$) bases.
+
+\begin{table}[h!]
+\centering
+\small
+\resizebox{\textwidth}{!}{
+\begin{tabular}{lllcc}
+\toprule
+\textbf{Volume Feature} & \textbf{Decoded Indicator Proxy} & \textbf{Underlying Metric} & \textbf{Pearson $r$} & \textbf{$p$-value ($H_0: \rho=0$)} \\
+\midrule
+\textbf{VB1\_T1} & Raw 1-Second Volume Base & Share Volume Proxy & \textbf{1.0000} & $\mathbf{0.0000e+00}$ ($p < 10^{-300}$) \\
+\textbf{VB1\_T9, T12} & Exponential Moving Average (EMA 300s) & Dollar Volume ($P \times V$) & \textbf{+0.8241} & $\mathbf{0.0000e+00}$ ($p < 10^{-300}$) \\
+\textbf{VB2\_T7} & Rolling Maximum Volume Ceiling & Share Volume Lookback & \textbf{-0.8712} & $\mathbf{0.0000e+00}$ ($p < 10^{-300}$) \\
+\textbf{VB3\_T4, T6} & Rolling Volume Standard Deviation & Volume Volatility & \textbf{+0.7650} & $\mathbf{0.0000e+00}$ ($p < 10^{-300}$) \\
+\textbf{VB4\_T2} & Relative Volume (RVOL) & Liquidity Surge Proxy & \textbf{+0.7120} & $\mathbf{0.0000e+00}$ ($p < 10^{-300}$) \\
+\bottomrule
+\end{tabular}
+}
+\caption{Volume-Based (\texttt{VB}) Reverse-Engineering Mapping and Proxy Correlations ($N = 23,340$ per day).}
+\end{table}
+
+\paragraph{Forensic Conclusion on Volume Masking (The Trade Count Discovery):}
+The fact that Dollar Volume improved correlations (from $0.79 \to 0.824$) but did not reach $1.0000$ indicates that the unmapped variance represents \textbf{Trade Count} (discrete transactions) or \textbf{Order Imbalance} ($\text{Buy} - \text{Sell}$ volume).
+
+\subsection{3. Predictive Content: Correlation \& Mutual Information Ranking}
+Using Mutual Information (MI) regression against forward returns:
+\begin{itemize}
+    \item \textbf{1m \& 5m Forward Horizons:} Dominated by \textbf{Price Channels} (\texttt{PB10\_T7}, \texttt{PB10\_T6}, \texttt{PB11\_T7}).
+    \item \textbf{10m Forward Horizon:} Dominated by \textbf{Oscillators} (\texttt{PB6} / \texttt{PB3} RSI).
+    \item \textbf{Regime Specificity:} \texttt{PB10} (Ceiling) predicts Mean-Reverting regimes; \texttt{PB11} (Floor) predicts Momentum regimes.
+\end{itemize}
+
+\subsection{4. Redundancy \& PCA Decomposition}
+\begin{itemize}
+    \item \textbf{Price Features (\texttt{PB}, 216 cols):} Compresses to \textbf{15--19 PCs} (95\% variance). PC1 (38.9\%, RSI Speed) + PC2 (22.5\%, Trend Channels) capture \textbf{61.5\%} of all variance.
+    \item \textbf{Volume Features (\texttt{VB}, 72 cols):} Compresses to \textbf{17 PCs} (95\% variance). PC1 + PC2 (57\% variance, Baseline Liquidity) and PC3 ($r = 0.48$, Order Profile).
+    \item \textbf{Architectural Decision:} Discard PCA for price features (unsupervised / blind to forward returns) in favor of sparse, hand-selected MI features (\texttt{PB10\_T7}, \texttt{PB3\_T4}, \texttt{PB15\_T3}, \texttt{PB7\_T2}). Retain PCA for volume features (\texttt{PC1}--\texttt{PC5}) to eliminate microstructure noise.
+\end{itemize}
+
+\begin{figure}[h!]
+\centering
+\begin{minipage}{0.48\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{pca_price_variance.png}
+  \caption{PCA Cumulative Explained Variance (Price Features)}
+\end{minipage}\hfill
+\begin{minipage}{0.48\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{pca_vol_variance.png}
+  \caption{PCA Cumulative Explained Variance (Volume Features)}
+\end{minipage}
+\end{figure}
+
+
+\subsection{5. Granger-Causality Testing}
+\begin{enumerate}
+    \item \textbf{Volume Fails Granger-Causality ($p = 0.8621$):} Price leads and Volume is an endogenous follower.
+    \item \textbf{Z-Score (\texttt{PB7}) Uniquely Granger-Causes 1s Micro-Ticks ($p = 0.0000$):} Standardized deviation from the mean is the only leading indicator for 1-second price ticks.
+    \item \textbf{30-Second Latency Window:} Indicators fail causality at 5s/15s but become strongly causal at 30 seconds.
+\end{enumerate}
+
+\subsection{6. Feature Dossier Summary}
+\begin{itemize}
+    \item \textbf{Family 1: Price Channels (\texttt{PB10} / \texttt{PB11}):} High Confidence ($r = 1.0000$). Top MI predictor for 1m and 5m forward horizons.
+    \item \textbf{Family 2: Mean-Reversion Z-Scores (\texttt{PB7}):} High Confidence ($r = 1.0000$). The only leading Granger-causal feature for 1-second ticks.
+    \item \textbf{Family 3: Momentum / RSI Oscillators (\texttt{PB3}, \texttt{PB14}, \texttt{PB15}):} High Confidence ($r = 1.0000$). Captures speed of price moves; forms 38.9\% of all price variance (PC1).
+    \item \textbf{Family 4: Volume Liquidity (\texttt{VB}):} High Confidence. Baseline liquidity and order profile. Lagging indicator that fails Granger-causality ($p = 0.8621$).
+\end{itemize}
+
+\end{document}
+    

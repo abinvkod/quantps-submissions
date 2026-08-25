@@ -1,0 +1,19 @@
+=== DUAL ENGINE OOS RESULTS ===
+
+[GLOBAL PERFORMANCE]
+total_trades: 10
+win_rate: 70.0
+total_pnl: 4229.869599829245
+profit_factor: 4.048736218788174
+
+[ENGINE A (MOMENTUM DIP-BUYING)]
+total_trades: 9
+win_rate: 66.66666666666666
+total_pnl: 3406.4695998292655
+profit_factor: 3.455259435803786
+
+[ENGINE B (XGBOOST MEAN REVERSION)]
+total_trades: 1
+win_rate: 100.0
+total_pnl: 823.3999999999799
+profit_factor: 823.3999999999799
