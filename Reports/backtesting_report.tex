@@ -17,17 +17,17 @@
     citecolor=black
 }
 
-\title{\textbf{Quantitative Research \& Strategy Design Report:\\High-Frequency Microstructure, Regime Dynamics, and Dual-Engine AI Architecture on EBX}}
-\author{\textbf{Quantitative Strategy Research Group} \\ Aditi Priya (b25492) \\ Prepathon 2026 Challenge}
-\date{\today}
+\title{\textbf{Stage 2 report.pdf}\\[0.5em]
+\large \textbf{Abhinav P Nair B25245 \\ Aditi Priya (b25492)}}
+\author{}
+\date{}
 
 \begin{document}
 
 \maketitle
-
-\begin{abstract}
-This report presents the end-to-end statistical analysis, alpha discovery, machine learning modeling, strategy design, and rigorous backtesting on the high-frequency masked equity dataset (\texttt{EBX}). Over an extensive 17-iteration research cycle, we identified that traditional high-frequency trading models (operating on 1-second to 5-minute bars) consistently fail due to the structural ``friction trap'' created by exchange fee structures (12.0 bps taker vs. 2.0 bps maker) relative to low intrinsic bar volatility (3.4 bps). To overcome this, we developed a macro-intraday (15-minute) \textbf{Dual-Engine AI Architecture} that dynamically routes capital between a \textbf{Momentum Dip-Buyer} (exploiting the asset's $+0.2859$ positive return skew) and an \textbf{XGBoost-Gated Mean Reversion Sniper}, regulated in real time by the 5-Minute Variance Ratio ($VR_{5m}$). Deployed on held-out Out-of-Sample data (Days 50--85) with a 10\% compounding fractional risk sizing model on \$10,000 initial capital, the strategy achieved a \textbf{70.00\% Win Rate}, a \textbf{Profit Factor of 4.05}, a \textbf{Sharpe Ratio of 8.27}, and a net return of \textbf{+\$4,229.87 (+42.30\%)} with a maximum drawdown of only \textbf{-\$169.93 (-1.71\%)}. Statistical significance and robustness were validated via a 5,000-iteration Block-Bootstrapped Monte Carlo Permutation test ($p = 0.3910$).
-\end{abstract}
+\vspace{-1.5em}
+\hrule
+\vspace{1.5em}
 
 \tableofcontents
 \newpage
@@ -84,7 +84,7 @@ Figure~\ref{fig:stat_analysis} visually contrasts the empirical distribution of 
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.92\textwidth]{stat_analysis.png}
+\includegraphics[width=0.92\textwidth]{../Plots/stat_analysis.png}
 \caption{15-Minute Return Distribution vs. Normal Fit (Left) and Normal Q-Q Plot (Right) showing heavy tails and positive skewness.}
 \label{fig:stat_analysis}
 \end{figure}
@@ -253,7 +253,7 @@ To ensure the strategy is not curve-fitted to the specific chronological sequenc
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.90\textwidth]{monte_carlo.png}
+\includegraphics[width=0.90\textwidth]{../Plots/monte_carlo.png}
 \caption{Monte Carlo Permutation Distribution (5,000 Simulations | \$10k Capital, 10\% Risk Compounding).}
 \label{fig:monte_carlo}
 \end{figure}
